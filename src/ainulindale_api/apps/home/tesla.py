@@ -154,11 +154,17 @@ async def tesla_proxy(request: Request, subpath: str = ""):
         return error_response
 
     is_admin = auth.is_admin_email(session.email) if session else False
-    if not is_admin and request.method in {"POST", "PUT", "DELETE", "PATCH"}:
+    allowed_user_actions = {"api/lock", "api/unlock", "api/trunk", "api/frunk"}
+    if (
+        not is_admin
+        and request.method in {"POST", "PUT", "DELETE", "PATCH"}
+        and not (request.method == "POST" and subpath in allowed_user_actions)
+    ):
         user_id = session.email if session else "unknown"
         logger.warning(
-            "Blocked mutating %s to Tesla tracker from read-only user %s",
+            "Blocked mutating %s to Tesla tracker (%s) from read-only user %s",
             request.method,
+            subpath,
             user_id,
         )
         return JSONResponse(

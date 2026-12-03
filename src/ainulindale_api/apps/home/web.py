@@ -6,7 +6,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from . import alerta, auth, common, grafana, ha
+from . import alerta, auth, common, grafana, ha, tesla
 
 router = APIRouter()
 
@@ -27,6 +27,9 @@ router.include_router(ha.router)
 
 # Mount Grafana monitoring reverse-proxy routes (/grafana, /grafana/{subpath:path})
 router.include_router(grafana.router)
+
+# Mount Tesla live location tracker reverse-proxy routes (/tesla, /tesla/{subpath:path})
+router.include_router(tesla.router)
 
 
 @router.get("", include_in_schema=False)

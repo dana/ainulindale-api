@@ -129,7 +129,7 @@ def test_home_tesla_readonly_blocks_mutations(client, mock_tesla_db, readonly_se
     with patch(
         "httpx.AsyncClient.request", new_callable=AsyncMock, return_value=mock_res
     ):
-        for action in ("lock", "unlock", "trunk", "frunk"):
+        for action in ("lock", "unlock", "trunk", "frunk", "sentry"):
             res_cmd = client.post(f"/home/tesla/api/{action}")
             assert res_cmd.status_code == 200
             assert res_cmd.json()["ok"] is True

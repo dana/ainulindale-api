@@ -154,7 +154,13 @@ async def tesla_proxy(request: Request, subpath: str = ""):
         return error_response
 
     is_admin = auth.is_admin_email(session.email) if session else False
-    allowed_user_actions = {"api/lock", "api/unlock", "api/trunk", "api/frunk"}
+    allowed_user_actions = {
+        "api/lock",
+        "api/unlock",
+        "api/trunk",
+        "api/frunk",
+        "api/sentry",
+    }
     if (
         not is_admin
         and request.method in {"POST", "PUT", "DELETE", "PATCH"}

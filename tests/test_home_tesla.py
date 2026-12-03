@@ -121,6 +121,19 @@ def test_home_tesla_readonly_blocks_mutations(client, mock_tesla_db, readonly_se
     assert res.status_code == 403
     assert "Read-only access" in res.json()["detail"]
 
+    mock_res = MagicMock()
+    mock_res.status_code = 200
+    mock_res.headers = {"content-type": "application/json"}
+    mock_res.content = b'{"ok":true}'
+
+    with patch(
+        "httpx.AsyncClient.request", new_callable=AsyncMock, return_value=mock_res
+    ):
+        for action in ("lock", "unlock", "trunk", "frunk"):
+            res_cmd = client.post(f"/home/tesla/api/{action}")
+            assert res_cmd.status_code == 200
+            assert res_cmd.json()["ok"] is True
+
 
 def test_home_tesla_upstream_unavailable_502(client, mock_tesla_db, admin_session):
     client.cookies.set("ainulindale_home_session", "session-dana-tesla")

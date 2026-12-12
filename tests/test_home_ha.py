@@ -409,6 +409,50 @@ def test_home_ha_javascript_router_and_pushstate_rewrite(
         assert expected_replace in body
 
 
+def test_home_ha_javascript_minified_identifier_agnostic_rewrite(
+    client, mock_ha_db, allowlisted_dana_session
+):
+    client.cookies.set("ainulindale_home_session", "session-dana-ha")
+    mock_ha_db["get_session"].return_value = allowlisted_dana_session
+
+    upstream_js = (
+        "const T=`${location.protocol}//${location.host}`;"
+        "const S=()=>location.pathname;"
+        's.pushState(_(t?.data,(0,i.N)()),"",e);'
+        's.replaceState(_(r,o),"",e);'
+        'n.G.history.replaceState(n.G.history.state,"",u);'
+    )
+
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+    mock_resp.headers = {"content-type": "application/javascript"}
+    mock_resp.text = upstream_js
+
+    with patch("httpx.AsyncClient.request", new_callable=AsyncMock) as mock_req:
+        mock_req.return_value = mock_resp
+
+        res = client.get("/home/ha/frontend_latest/app.js")
+        assert res.status_code == 200
+        body = res.text
+        assert "const T=`${location.protocol}//${location.host}/home/ha`" in body
+        assert 'const S=()=>location.pathname.replace(/^\\/home\\/ha/,"")||"/"' in body
+        assert (
+            's.pushState(_(t?.data,(0,i.N)()),"",'
+            '(typeof e==="string"&&e.startsWith("/")&&!e.startsWith("/home/ha")'
+            '?"/home/ha"+e:e))'
+        ) in body
+        assert (
+            's.replaceState(_(r,o),"",'
+            '(typeof e==="string"&&e.startsWith("/")&&!e.startsWith("/home/ha")'
+            '?"/home/ha"+e:e))'
+        ) in body
+        assert (
+            'n.G.history.replaceState(n.G.history.state,"",'
+            '(typeof u==="string"&&u.startsWith("/")&&!u.startsWith("/home/ha")'
+            '?"/home/ha"+u:u))'
+        ) in body
+
+
 def test_home_ha_media_root_proxy_unauthenticated(client, mock_ha_db):
     mock_ha_db["get_session"].return_value = None
     res = client.get("/media/local/latest_motion.mp4", follow_redirects=False)

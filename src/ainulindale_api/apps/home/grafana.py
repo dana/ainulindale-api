@@ -255,12 +255,16 @@ async def grafana_http_proxy(request: Request, subpath: str = ""):
     body = await request.body()
     timeout = get_request_timeout()
 
+    safe_headers = httpx.Headers(
+        [(k.encode("latin-1"), v.encode("latin-1", "replace")) for k, v in forward_headers.items()]
+    )
+
     try:
         async with httpx.AsyncClient(timeout=timeout) as client:
             upstream_res = await client.request(
                 method=request.method,
                 url=target_url,
-                headers=forward_headers,
+                headers=safe_headers,
                 content=body if body else None,
                 follow_redirects=False,
             )

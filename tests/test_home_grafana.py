@@ -177,3 +177,35 @@ def test_home_grafana_upstream_error_handled_gracefully(
         response = client.get("/home/grafana/")
         assert response.status_code == 502
         assert "Grafana Unavailable" in response.text
+
+
+def test_home_grafana_non_ascii_header_forwarding(
+    client, mock_grafana_db, allowlisted_dana_session
+):
+    """Non-ASCII header values (e.g. X-Dashboard-Title: Palantír) must not crash httpx."""
+    mock_get_session, mock_get_user = mock_grafana_db
+    mock_get_session.return_value = allowlisted_dana_session
+    mock_get_user.return_value = None
+
+    client.cookies.set(auth.COOKIE_NAME, allowlisted_dana_session.id)
+
+    mock_resp = httpx.Response(
+        status_code=200,
+        json={"results": {}},
+        headers={"content-type": "application/json"},
+    )
+
+    with patch("httpx.AsyncClient.request", new_callable=AsyncMock) as mock_request:
+        mock_request.return_value = mock_resp
+        response = client.post(
+            "/home/grafana/api/ds/query",
+            headers={b"x-dashboard-title": "Palant\xedir: Fleet Workload Registry & Monitor".encode("latin-1")},
+            json={"queries": []},
+        )
+        assert response.status_code == 200
+        forwarded = mock_request.call_args.kwargs["headers"]
+        assert isinstance(forwarded, httpx.Headers)
+        # Verify httpx itself can build an HTTP request with these headers without UnicodeEncodeError
+        built = httpx.Client().build_request("POST", "http://example.com", headers=forwarded)
+        assert built.headers["x-dashboard-title"] == "Palant\xedir: Fleet Workload Registry & Monitor"
+

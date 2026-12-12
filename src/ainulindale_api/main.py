@@ -1,7 +1,7 @@
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import RedirectResponse
 from motor.motor_asyncio import AsyncIOMotorClient
 
@@ -81,6 +81,17 @@ def create_app(enable_eridian_echo: bool | None = None) -> FastAPI:
     @app.get("/lovelace/{subpath:path}", include_in_schema=False)
     async def redirect_lovelace(subpath: str = ""):
         target = f"/home/ha/lovelace/{subpath}" if subpath else "/home/ha/lovelace"
+        return RedirectResponse(url=target, status_code=307)
+
+    @app.api_route(
+        "/auth/{subpath:path}",
+        methods=["GET", "POST"],
+        include_in_schema=False,
+    )
+    async def redirect_ha_auth(request: Request, subpath: str = ""):
+        target = f"/home/ha/auth/{subpath}" if subpath else "/home/ha/auth/"
+        if request.url.query:
+            target = f"{target}?{request.url.query}"
         return RedirectResponse(url=target, status_code=307)
 
     # Static assets

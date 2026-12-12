@@ -23,6 +23,7 @@ from fastapi.responses import (
     StreamingResponse,
 )
 from fastapi.templating import Jinja2Templates
+from starlette.requests import ClientDisconnect
 
 from . import auth, models
 
@@ -245,7 +246,10 @@ async def ha_http_proxy(request: Request, subpath: str = ""):
         f"{existing_fwd}, {client_ip}" if existing_fwd else client_ip
     )
 
-    body = await request.body()
+    try:
+        body = await request.body()
+    except ClientDisconnect:
+        return Response(status_code=499)
     timeout = get_request_timeout()
 
     is_stream = (
@@ -360,33 +364,22 @@ async def ha_http_proxy(request: Request, subpath: str = ""):
     # 2. JavaScript Rewriting for subpath origin, chunk loading, auth and assets
     if "javascript" in content_type:
         text = upstream_res.text
-        target_r = "const R=`${location.protocol}//${location.host}`"
-        subpath_r = "const R=`${location.protocol}//${location.host}/home/ha`"
-        if target_r in text:
-            text = text.replace(target_r, subpath_r)
-
-        target_a = "const A=()=>location.pathname"
-        subpath_a = 'const A=()=>location.pathname.replace(/^\\/home\\/ha/,"")||"/"'
-        if target_a in text:
-            text = text.replace(target_a, subpath_a)
-
-        target_push = 'r.pushState(h(t?.data,n.G.location.pathname),"",e)'
-        subpath_push = (
-            'r.pushState(h(t?.data,n.G.location.pathname),"",'
-            '(typeof e==="string"&&e.startsWith("/")&&!e.startsWith("/home/ha")'
-            '?"/home/ha"+e:e))'
+        text = re.sub(
+            r"const ([A-Za-z0-9_$]+)=`\$\{location\.protocol\}//\$\{location\.host\}`",
+            r"const \1=`${location.protocol}//${location.host}/home/ha`",
+            text,
         )
-        if target_push in text:
-            text = text.replace(target_push, subpath_push)
-
-        target_replace = 'r.replaceState(h(n,o),"",e)'
-        subpath_replace = (
-            'r.replaceState(h(n,o),"",'
-            '(typeof e==="string"&&e.startsWith("/")&&!e.startsWith("/home/ha")'
-            '?"/home/ha"+e:e))'
+        text = re.sub(
+            r"const ([A-Za-z0-9_$]+)=\(\)=>location\.pathname\b",
+            r'const \1=()=>location.pathname.replace(/^\/home\/ha/,"")||"/"',
+            text,
         )
-        if target_replace in text:
-            text = text.replace(target_replace, subpath_replace)
+        text = re.sub(
+            r'(\.(?:push|replace)State\([^;{}]*?,"",)([A-Za-z0-9_$]+)(\))',
+            r'\1(typeof \2==="string"&&\2.startsWith("/")&&!\2.startsWith("/home/ha")'
+            r'?"/home/ha"+\2:\2)\3',
+            text,
+        )
 
         text = re.sub(
             r"([\"\'\`])/(frontend_|static/|auth/|manifest\.json|service_worker\.js|auth_header/)",

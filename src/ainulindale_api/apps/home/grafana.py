@@ -256,7 +256,10 @@ async def grafana_http_proxy(request: Request, subpath: str = ""):
     timeout = get_request_timeout()
 
     safe_headers = httpx.Headers(
-        [(k.encode("latin-1"), v.encode("latin-1", "replace")) for k, v in forward_headers.items()]
+        [
+            (k.encode("latin-1"), v.encode("latin-1", "replace"))
+            for k, v in forward_headers.items()
+        ]
     )
 
     try:

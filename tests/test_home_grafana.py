@@ -182,7 +182,7 @@ def test_home_grafana_upstream_error_handled_gracefully(
 def test_home_grafana_non_ascii_header_forwarding(
     client, mock_grafana_db, allowlisted_dana_session
 ):
-    """Non-ASCII header values (e.g. X-Dashboard-Title: Palantír) must not crash httpx."""
+    """Non-ASCII header values (e.g. Palantír) must not crash httpx."""
     mock_get_session, mock_get_user = mock_grafana_db
     mock_get_session.return_value = allowlisted_dana_session
     mock_get_user.return_value = None
@@ -195,17 +195,19 @@ def test_home_grafana_non_ascii_header_forwarding(
         headers={"content-type": "application/json"},
     )
 
+    title = "Palant\xedir: Fleet Workload Registry & Monitor"
     with patch("httpx.AsyncClient.request", new_callable=AsyncMock) as mock_request:
         mock_request.return_value = mock_resp
         response = client.post(
             "/home/grafana/api/ds/query",
-            headers={b"x-dashboard-title": "Palant\xedir: Fleet Workload Registry & Monitor".encode("latin-1")},
+            headers={b"x-dashboard-title": title.encode("latin-1")},
             json={"queries": []},
         )
         assert response.status_code == 200
         forwarded = mock_request.call_args.kwargs["headers"]
         assert isinstance(forwarded, httpx.Headers)
-        # Verify httpx itself can build an HTTP request with these headers without UnicodeEncodeError
-        built = httpx.Client().build_request("POST", "http://example.com", headers=forwarded)
-        assert built.headers["x-dashboard-title"] == "Palant\xedir: Fleet Workload Registry & Monitor"
-
+        # Verify httpx itself can build a request without UnicodeEncodeError
+        built = httpx.Client().build_request(
+            "POST", "http://example.com", headers=forwarded
+        )
+        assert built.headers["x-dashboard-title"] == title

@@ -347,6 +347,15 @@ async def ha_http_proxy(request: Request, subpath: str = ""):
 
     content_type = upstream_res.headers.get("content-type", "")
 
+    def _disable_cache(headers: dict[str, str]) -> dict[str, str]:
+        cleaned = {
+            k: v
+            for k, v in headers.items()
+            if k.lower() not in {"cache-control", "etag", "last-modified"}
+        }
+        cleaned["cache-control"] = "no-store"
+        return cleaned
+
     # 1. HTML Rewriting for subpath-mounted Home Assistant
     if "text/html" in content_type:
         text = upstream_res.text
@@ -358,7 +367,7 @@ async def ha_http_proxy(request: Request, subpath: str = ""):
         return HTMLResponse(
             content=rewritten,
             status_code=upstream_res.status_code,
-            headers=response_headers,
+            headers=_disable_cache(response_headers),
         )
 
     # 2. JavaScript Rewriting for subpath origin, chunk loading, auth and assets
@@ -391,7 +400,7 @@ async def ha_http_proxy(request: Request, subpath: str = ""):
             content=text,
             media_type="application/javascript",
             status_code=upstream_res.status_code,
-            headers=response_headers,
+            headers=_disable_cache(response_headers),
         )
 
     # 3. CSS Rewriting for static font / image references

@@ -370,6 +370,48 @@ def test_home_ha_panel_redirects(client):
     assert res_love.status_code == 307
     assert res_love.headers["location"] == "/home/ha/lovelace"
 
+    # /auth/authorize -> 307 to /home/ha/auth/authorize preserving query string
+    res_auth = client.get(
+        "/auth/authorize?response_type=code&client_id=https://diederich.ai/",
+        follow_redirects=False,
+    )
+    assert res_auth.status_code == 307
+    assert (
+        res_auth.headers["location"]
+        == "/home/ha/auth/authorize?response_type=code&client_id=https://diederich.ai/"
+    )
+
+    # POST /auth/token -> 307 preserving method
+    res_token = client.post("/auth/token", follow_redirects=False)
+    assert res_token.status_code == 307
+    assert res_token.headers["location"] == "/home/ha/auth/token"
+
+
+def test_home_ha_rewritten_js_disables_browser_cache(
+    client, mock_ha_db, allowlisted_dana_session
+):
+    client.cookies.set("ainulindale_home_session", "session-dana-ha")
+    mock_ha_db["get_session"].return_value = allowlisted_dana_session
+
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+    mock_resp.headers = {
+        "content-type": "application/javascript",
+        "cache-control": "public, max-age=2678400",
+        "etag": '"abc123"',
+        "last-modified": "Thu, 10 Dec 2026 20:36:18 GMT",
+    }
+    mock_resp.text = "const T=`${location.protocol}//${location.host}`;"
+
+    with patch("httpx.AsyncClient.request", new_callable=AsyncMock) as mock_req:
+        mock_req.return_value = mock_resp
+
+        res = client.get("/home/ha/frontend_latest/core.js")
+        assert res.status_code == 200
+        assert res.headers.get("cache-control") == "no-store"
+        assert "etag" not in res.headers
+        assert "last-modified" not in res.headers
+
 
 def test_home_ha_javascript_router_and_pushstate_rewrite(
     client, mock_ha_db, allowlisted_dana_session
